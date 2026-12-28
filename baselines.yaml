@@ -1,0 +1,31 @@
+# 经济舱单程人民币参考值，初始估算，未经历史样本校准。按实际记录调整。
+routes:
+  SZX-HRB:
+    spring_festival: {low_cny: 1200, typical_low_cny: 1500, typical_high_cny: 2300}
+    peak_winter: {low_cny: 850, typical_low_cny: 1100, typical_high_cny: 1750}
+    summer: {low_cny: 750, typical_low_cny: 950, typical_high_cny: 1600}
+    holiday: {low_cny: 950, typical_low_cny: 1250, typical_high_cny: 2000}
+    off_season: {low_cny: 450, typical_low_cny: 650, typical_high_cny: 1150}
+  HRB-SZX:
+    spring_festival: {low_cny: 1100, typical_low_cny: 1450, typical_high_cny: 2200}
+    peak_winter: {low_cny: 800, typical_low_cny: 1050, typical_high_cny: 1650}
+    summer: {low_cny: 700, typical_low_cny: 900, typical_high_cny: 1550}
+    holiday: {low_cny: 900, typical_low_cny: 1200, typical_high_cny: 1900}
+    off_season: {low_cny: 450, typical_low_cny: 650, typical_high_cny: 1100}
+  HKG-HRB:
+    spring_festival: {low_cny: 1050, typical_low_cny: 1350, typical_high_cny: 2100}
+    peak_winter: {low_cny: 800, typical_low_cny: 1050, typical_high_cny: 1650}
+    summer: {low_cny: 700, typical_low_cny: 900, typical_high_cny: 1500}
+    holiday: {low_cny: 850, typical_low_cny: 1150, typical_high_cny: 1850}
+    off_season: {low_cny: 500, typical_low_cny: 700, typical_high_cny: 1200}
+  HRB-HKG:
+    spring_festival: {low_cny: 1000, typical_low_cny: 1300, typical_high_cny: 2050}
+    peak_winter: {low_cny: 750, typical_low_cny: 1000, typical_high_cny: 1600}
+    summer: {low_cny: 700, typical_low_cny: 950, typical_high_cny: 1550}
+    holiday: {low_cny: 850, typical_low_cny: 1100, typical_high_cny: 1800}
+    off_season: {low_cny: 500, typical_low_cny: 700, typical_high_cny: 1150}
+regions:
+  east_asia: {low_cny: 550, typical_low_cny: 850, typical_high_cny: 1700}
+  southeast_asia: {low_cny: 400, typical_low_cny: 650, typical_high_cny: 1400}
+  europe_oceania: {low_cny: 1800, typical_low_cny: 2500, typical_high_cny: 4500}
+  domestic_default: {low_cny: 400, typical_low_cny: 650, typical_high_cny: 1300}

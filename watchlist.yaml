@@ -1,0 +1,44 @@
+watches:
+  - id: hkg-szx-to-hrb-2027-01-late
+    name: "一月下旬 香港/深圳 → 哈尔滨"
+    origins: ["SZX", "HKG"]
+    destinations: ["HRB"]
+    trip_type: "one-way"
+    date_start: "2027-01-20"
+    date_end: "2027-01-31"
+    cabin: "economy"
+    max_stops: 1
+    nonstop_only: false
+    target_price_cny: 1400
+    ota_buffer_ratio: 1.12
+    airport_transfer_cost_cny: {"SZX": 0, "HKG": 120}
+    preferred_airlines: []
+    excluded_airlines: []
+    currency: "CNY"
+    enabled: true
+    notes: "2027年春节为2月6日，1月下旬处于哈尔滨冰雪旺季与节前春运窗口，重点对比深港出发直飞与中转差价"
+
+  # 往返模板。每个去程日期分别查停留 5 天和 7 天，目标价为往返总价。
+  - id: hrb-south-example
+    name: 哈尔滨往返深圳或香港
+    enabled: false
+    origins: [HRB]
+    destinations: [SZX, HKG]
+    trip_type: round-trip
+    date_start: "2027-03-01"
+    date_end: "2027-03-03"
+    stay_days: [5, 7]
+    target_price_cny: 2200
+    airport_transfer_cost_cny: {HKG: 120}
+
+  # 东京模板。可把 TYO 拆成 [HND, NRT]，分别比较机场。
+  - id: tokyo-example
+    name: 深圳或香港往返东京
+    enabled: false
+    origins: [SZX, HKG]
+    destinations: [TYO]
+    trip_type: round-trip
+    date_start: "2027-04-10"
+    date_end: "2027-04-12"
+    stay_days: [5, 7]
+    target_price_cny: 2500
