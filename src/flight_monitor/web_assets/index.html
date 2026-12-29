@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>✈️ 机票价格监控台</title><style>/*STYLE*/</style></head>
+<body>
+<header><div class="wrap flex">
+<h1><span class="logo" aria-label="✈️">✈</span>机票价格监控台</h1>
+<small id="stamp"></small><button id="theme" title="切换明暗主题">☾</button>
+<button id="manage">航线配置</button><button id="check" class="primary">🔄 立即巡检</button>
+</div></header>
+<main class="wrap">
+<nav id="tabs" class="flex"></nav><div id="notice" role="status"></div>
+<div id="issues"></div>
+<div id="content">
+<section id="heroes"></section>
+<section class="charts">
+<article><div class="flex"><h2>逐日最低价对比</h2><small>正常作息 · 点击日期筛选</small></div>
+<div id="keys" class="flex"></div><div id="daily" class="plot"></div></article>
+<article><div class="flex"><h2>60 天历史价格走势</h2><select id="route" aria-label="历史航线及日期"></select></div>
+<div id="range" class="flex"></div><div id="history" class="plot"></div></article>
+</section>
+<div class="flex heading"><h2>航班明细 <small id="count"></small></h2><button id="day" hidden></button><div class="switch"><button class="active" id="cards">卡片视图</button><button id="compact">紧凑表格视图</button></div></div>
+<article id="toolbar">
+<div class="flex" id="filters">
+<button class="active">隐藏红眼</button><button>仅看直飞</button><button>仅看中转顺玩 🏙️</button><button>仅看含免费食宿 🏨</button><button>仅看推荐买点 🔥👀</button>
+</div>
+<div class="flex">
+<select id="origin" aria-label="出发机场"></select><select id="airline" aria-label="航司筛选"></select>
+<select id="sort" aria-label="排序方式"><option>综合推荐</option><option>含接驳总价</option><option>原始票价</option><option>飞行时长</option><option>起飞时间</option></select>
+<button id="reset">重置筛选</button>
+</div></article>
+<div id="list"></div>
+<footer>人民币含税报价 · 往返显示总价，时刻与中转按去程展示 · 权益须核实票本、舱位与名额 · 去哪儿仅支持 App 查价</footer>
+</div>
+</main>
+<dialog><div class="flex"><h2>航线配置管理</h2><button id="close" aria-label="关闭">✕</button></div>
+<select id="edit" aria-label="编辑航线"></select>
+<form id="form"></form><p id="feedback" role="status"></p></dialog>
+<aside id="tip" hidden></aside>
+<script id="data" type="application/json">/*DATA*/</script><script>/*SCRIPT*/</script></body></html>

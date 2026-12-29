@@ -1,0 +1,87 @@
+# 初筛规则。时间为当地计划时刻，区间包含两端。最终以出票及预约时的审核为准。
+# https://www.sda.cn/article/5874.html
+# https://news.carnoc.com/list/672/672376.html
+- carrier: SC
+  hubs: [TAO, TNA]
+  kind: hotel
+  hours: [6, 24]
+  intl_hours: [6, 30]
+  overnight: true
+  title: 山航免费中转住宿
+  detail: 免费1晚住宿及接送，默认拼房，单住补差约¥100–120
+  booking_tip: 须324票本联程，起飞前至少1天通过山航App或中转旅客服务通预约
+- {carrier: SC, hubs: [TNA], kind: meal, title: 泉城转免费中转餐食}
+- {carrier: SC, hubs: [TNA], kind: bus, title: 泉城转免费机场大巴}
+# https://www.csair.com/newh5/cn/tourguide/transfers/free/
+- carrier: CZ
+  hubs: [CAN, SZX, PKX, WUH, URC, CKG]
+  kind: hotel
+  hours: [0, 24]
+  intl_hours: [8, 48]
+  domestic_night: [23, 6]
+  title: 南航免费中转住宿
+  detail: 含早餐和接送
+  booking_tip: 须南航同票号联程，提前预约
+- {carrier: CZ, hubs: [WUH], kind: meal, title: 南航免费中转餐券}
+# https://m.airchina.com.cn/ac/assets/html/tranhotel/tranhotela/tranhotela.html
+- carrier: CA
+  hubs: [PEK, PKX, TFU, CTU, PVG, SHA, HGH, TSN, CKG, WUH]
+  kind: hotel
+  hours: [6, 24]
+  intl_hours: [6, 30]
+  title: 国航免费中转住宿
+  booking_tip: 普通型提前24h、豪华型提前50h通过国航App或95583预约
+# https://global.ceair.com/global/static/Announcement/AnnouncementMessage/chinaeasternnewstest/202602/t20260211_29606.html
+- carrier: MU
+  hubs: [PVG, SHA, PEK, PKX, XIY, KMG, NKG, TAO]
+  kind: hotel
+  hours: [6, 48]
+  overnight: true
+  title: 东航免费中转住宿
+  booking_tip: 781票本联程隔夜住宿，东航App预约
+- {carrier: MU, hubs: [XIY, KMG], kind: meal, title: 东航免费中转餐券}
+- {carrier: MU, hubs: [PVG, PKX, TAO], kind: lounge, title: 东航中转贵宾室, detail: 符合条件的当日中转赠3h贵宾室, same_day: true}
+# https://www.hnair.com/adnews/HAKlayover/
+- carrier: HU
+  hubs: [HAK, CKG, SZX]
+  intl_only: true
+  hours: [4, 72]
+  kind: hotel
+  title: 海航免费中转住宿
+  detail: 单住补差约¥200，重庆隔夜可选住宿或免费城市观光
+  booking_tip: 向海航核实航向和名额，海口可查美兰机场小程序
+- {carrier: HU, hubs: [HAK], kind: meal, hours: [0, 4], title: 海航免费餐食券或休息券}
+# https://www.xiamenair.com/zh-eu/article-detail?articleLink=%2Fcms-i18n-ow%2Fcms-zh-eu%2Fchannels%2F2433.json
+- carrier: MF
+  hubs: [XMN, FOC, JJN, HGH]
+  intl_only: true
+  overnight: true
+  hours: [6, 24]
+  kind: hotel
+  title: 厦航免费中转住宿
+  detail: 住宿或中转休息室二选一，单住补差约¥140–180
+  booking_tip: 厦航App预约，泉州请咨询机场中转柜台
+# https://serviceapp.sichuanair.com/views/staticinfo/static72f47ced48704dfc9e8ffdfa7271624d.html
+- carrier: 3U
+  hubs: [TFU, CTU]
+  kind: hotel
+  hours: [6, 24]
+  overnight: true
+  title: 川航免费中转住宿
+  booking_tip: 876票本联程隔夜住宿，川航App或95378预约
+- {carrier: 3U, hubs: [TFU], kind: lounge, title: 川航24h免费中转休息室}
+# https://globalpage.shenzhenair.com/zhair/cms/static/pages/wcm/static-navigation/Itinerary/BookingServices/TransferHotel/TransferHotel_zh?language_id=105
+- carrier: ZH
+  hubs: [SZX]
+  kind: hotel
+  hours: [6, 24]
+  intl_hours: [6, 36]
+  title: 深航免费中转住宿
+  detail: 住宿含接送
+  booking_tip: 出票后尽早预约
+- hubs: [WUH, XIY, CKG, TNA, TAO, CGO, TFU]
+  kind: airport
+  hours: [4, 24]
+  title: 机场中转补贴
+  detail: 查询机场独立免费餐食券、休息室或过夜补贴
+  booking_tip: 微信「中转旅客服务通」选择中转机场，核实后申请

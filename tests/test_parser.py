@@ -109,3 +109,14 @@ def test_nested_history_series(page, entry, route):
     assert insights.history_points == [tuple(pair) for pair in series]
     assert insights.history_count == 61
     assert (insights.history_min, insights.history_max, insights.history_avg) == (2030, 2090, 2060)
+
+
+def test_overnight_layover(page, entry, leg, route):
+    second = deepcopy(leg)
+    leg[5:7], leg[10] = ["青岛胶东", "TAO"], [22]
+    second[3], second[8] = "TAO", [8, 30]
+    second[20] = second[21] = [2027, 1, 21]
+    stop, = gf.parse_html(page([entry(880, [leg, second])]), route).offers[0].layovers
+    assert stop.label == "青岛(TAO) 10.5h" and stop.airport_name == "青岛胶东"
+    assert stop.is_overnight and stop.duration_minutes == 630
+    assert (stop.arrival, stop.departure) == ("2027-01-20T22:00", "2027-01-21T08:30")

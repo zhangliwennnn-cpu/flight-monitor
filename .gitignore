@@ -10,3 +10,4 @@ reports/*.md
 *.egg-info/
 dist/
 build/
+reports/dashboard.html

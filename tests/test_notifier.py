@@ -55,9 +55,21 @@ def test_optional_channels(monkeypatch):
     ("2027-02-02", "08:00–+2天 00:20"),
 ])
 def test_report_arrival_offset(watch, snapshot, bands, arrival, expected):
+    snapshot.offers = snapshot.offers[:1]
     leg = snapshot.offers[0].legs[0]
     snapshot.offers[0].legs[0] = replace(
         leg, dep_date="2027-01-31", arr_date=arrival,
         arr_time=leg.arr_time if arrival == "2027-01-31" else (0, 20),
     )
     assert f"|{expected}|" in notifier._detail(evaluate(watch, snapshot, bands)[0])
+
+
+def test_report_tags(tmp_path, watch, snapshot, connection, bands):
+    from flight_monitor.evaluator import summarize
+    snapshot.offers = [connection()]
+    r, = evaluate(watch, snapshot, bands)
+    report = notifier.save_report(tmp_path, [summarize(watch, [r])], []).read_text()
+    for token in ("最佳中转顺玩方案", "青岛(TAO) 10.5h", "中转可逛", "山航免费中转住宿", "机场中转补贴"):
+        assert token in report
+    assert "qunar.com" not in report and (tmp_path / "dashboard.html").exists()
+    assert "红眼降权" in notifier.pick(replace(r, is_redeye=True, redeye_penalized=True))

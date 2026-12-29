@@ -83,3 +83,56 @@ def test_destination_cost_and_distinct_top_dates(watch, snapshot):
     summary = summarize(watch, results)
     assert [r.effective_price_cny for r in summary.top_dates] == [1220, 1320, 1420]
     assert summary.comparison.winner.route.depart_date == "2027-01-22"
+
+
+@pytest.mark.parametrize("departure,arrival,start,reason", [
+    ((2, 10), (9, 0), 0, "02:10 凌晨起飞"), ((17, 0), (0, 15), 0, "00:15 凌晨到达"),
+    ((23, 0), (5, 0), 23, "23:00 深夜起飞"), ((5, 0), (22, 59), 23, ""),
+])
+def test_night(watch, snapshot, departure, arrival, start, reason):
+    watch.redeye_start_hour = start
+    cheap = snapshot.offers[0]
+    cheap.legs[0] = replace(cheap.legs[0], dep_time=departure, arr_time=arrival)
+    rows = evaluate(watch, snapshot, EMPTY)
+    r = next(x for x in rows if x.offer is cheap)
+    assert r.redeye_reason == reason
+    assert r.is_redeye == r.redeye_penalized == bool(reason)
+    if reason:
+        assert r.tier == "WAIT" and "红眼降权" in r.reasons[0] and not should_notify(r, None)
+        s = summarize(watch, rows)
+        assert s.nonstop == s.top_dates[0] == s.comparison.winner == rows[0] != r
+        assert summarize(watch, [r]).comparison.winner == r
+        assert evaluate(replace(watch, avoid_redeye=False), snapshot, EMPTY)[0].tier == "BUY"
+
+
+@pytest.mark.parametrize("target,normal,fare,override", [
+    (1400, None, 770, True), (1400, None, 771, False), (1400, 2000, 1100, True),
+    (1400, 2000, 1101, False), (None, None, 100, False), (None, 2000, 1100, True),
+])
+def test_override(watch, snapshot, target, normal, fare, override):
+    watch.target_price_cny = target
+    cheap, other = snapshot.offers
+    cheap.legs[0] = replace(cheap.legs[0], dep_time=(0, 0))
+    cheap.price_cny = fare
+    if normal:
+        other.price_cny = normal
+    else:
+        watch.excluded_airlines = ["XX"]
+        other.legs[0] = replace(other.legs[0], carrier_code="XX")
+    r = next(x for x in evaluate(watch, snapshot, EMPTY) if x.is_redeye)
+    assert r.redeye_override == override and r.redeye_penalized != override
+    if override:
+        assert "神价豁免" in r.reasons[0]
+    assert r.tier == ("BUY" if target and override else "WAIT")
+
+
+def test_playable(watch, snapshot, connection):
+    watch.preferred_layover_cities = ["青岛"]
+    snapshot.offers = [connection(hub="PEK", start=10, hours=8, price=1000), connection(price=1150),
+                       connection(start=23, hours=7, price=900)]
+    rows = evaluate(watch, snapshot, EMPTY)
+    assert not rows[0].stopover_playable and rows[1].stopover_playable
+    assert rows[2].preferred_stopover and "过夜逛吃" in rows[2].stopover_summary
+    assert summarize(watch, rows).best_stopover == rows[2]
+    assert summarize(watch, [*rows[:2], replace(rows[2], effective_price_cny=1151)]).best_stopover == rows[1]
+    assert summarize(watch, [replace(rows[2], redeye_penalized=True)]).best_stopover is None

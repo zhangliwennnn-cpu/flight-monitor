@@ -13,9 +13,25 @@ from .deeplinks import links
 from .models import LABELS, EvaluationResult, WatchSummary
 
 
+def tags(r: EvaluationResult) -> str:
+    labels = []
+    if r.is_redeye:
+        labels.append("🌙 红眼降权" if r.redeye_penalized else "⚡ 红眼神价豁免" if r.redeye_override else "🌙 红眼")
+    if r.stopover_playable:
+        labels.append("🏙️ 中转可逛")
+    icons = {"hotel": "🏨", "meal": "🍽️", "bus": "🚌", "airport": "🎫", "lounge": "🛋️"}
+    labels.extend(f"{icons[p.kind]} {p.title}" for p in r.perks)
+    return " · ".join(labels)
+
+
+def connection(r: EvaluationResult) -> str:
+    return " / ".join(s.label for s in r.offer.layovers) or (
+        f"{r.offer.stops} 次经停" if r.offer.stops else "直飞")
+
+
 def pick(r: EvaluationResult) -> str:
     numbers = "/".join(r.offer.flight_numbers) or "航班待核实"
-    return f"{r.route} {numbers} ¥{r.offer.price_cny:g}（含接驳 ¥{r.effective_price_cny:g}）"
+    return f"{r.route} {numbers} ¥{r.offer.price_cny:g}（含接驳 ¥{r.effective_price_cny:g}）{connection(r)} {tags(r)}".rstrip()
 
 
 def _range(low: float | None, high: float | None) -> str:
@@ -36,7 +52,7 @@ def _detail(r: EvaluationResult) -> str:
     names = o.airlines or [leg.airline_name or leg.carrier_code for leg in o.legs]
     columns = [
         days, f"{route.origin}→{route.destination}", "/".join(names), "/".join(o.flight_numbers),
-        times, f"{o.stops} 次经停" if o.stops else "直飞", f"¥{o.price_cny:g}",
+        times, connection(r), tags(r), f"¥{o.price_cny:g}",
         _range(i.typical_low, i.typical_high), _range(i.history_min, i.history_max),
         _range(band.typical_low_cny, band.typical_high_cny) if band else "—",
         LABELS[r.tier] + " · " + "，".join(r.reasons),
@@ -48,13 +64,14 @@ def render(summaries: list[WatchSummary], issues: list[str], stamp: str) -> str:
     lines = [f"# 机票监测 · {stamp}", ""]
     all_results = [r for s in summaries for r in s.results]
     if all_results:
-        best = min(all_results, key=lambda r: (list(LABELS).index(r.tier), r.effective_price_cny))
+        best = min(all_results, key=lambda r: (r.redeye_penalized, list(LABELS).index(r.tier), r.effective_price_cny))
         lines += [f"> **{LABELS[best.tier]}** · {pick(best)}", "> " + "，".join(best.reasons)]
     else:
         lines.append("> 暂无可用报价，请查看查询记录。")
-    lines += ["", "金额为人民币。往返显示总价，航班与经停信息以去程为准。季节参考为估算，最终含税价及行李额请在下单前核实。"]
+    lines += ["", "金额为人民币。往返显示总价，航班与经停信息以去程为准。季节参考为估算，最终含税价、行李额及中转权益资格请在下单前核实。去哪儿仅支持 App 查价。"]
     for s in summaries:
         lines += ["", f"## {s.watch.name}", ""]
+        lines += ["**最佳中转顺玩方案** " + (pick(s.best_stopover) if s.best_stopover else "暂无"), ""]
         if not s.comparison:
             lines.append("暂无符合条件的航班。")
             continue
@@ -62,14 +79,14 @@ def render(summaries: list[WatchSummary], issues: list[str], stamp: str) -> str:
         for r in s.top_dates:
             lines.append(f"- **{LABELS[r.tier]}** {pick(r)}")
         lines += ["", "**最低直飞** " + (pick(s.nonstop) if s.nonstop else "暂无"),
-                  "", "### 机场成本比较", "", "|日期与航线|含税票价|接驳费|合计|与最低差价|",
+                  "", "### 机场成本比较", "", "|日期与航线|含税票价|接驳费|合计|与推荐差价|",
                   "|---|---:|---:|---:|---:|"]
         for r in s.comparison.options:
             p, cost = r.offer.price_cny, r.effective_price_cny
             lines.append(f"|{r.route}|{p:g}|{cost-p:g}|**{cost:g}**|{cost-s.comparison.winner.effective_price_cny:g}|")
         lines += ["", "### 逐日航班", "",
-                  "|日期|出发地→目的地|航司|航班号|起降时间|直飞/经停|含税价|Google 同期典型价|60天历史区间|季节参考|建议|",
-                  "|---|---|---|---|---|---|---:|---|---|---|---|"]
+                  "|日期|出发地→目的地|航司|航班号|起降时间|直飞/中转城市及时长|标签|含税价|Google 同期典型价|60天历史区间|季节参考|建议|",
+                  "|---|---|---|---|---|---|---|---:|---|---|---|---|"]
         lines.extend(map(_detail, s.results))
         lines += ["", "### 同日核价", ""]
         for route in dict.fromkeys(r.route for r in s.results):
@@ -89,6 +106,9 @@ def save_report(directory: Path, summaries: list[WatchSummary], issues: list[str
         with NamedTemporaryFile("w", dir=directory, encoding="utf-8", delete=False) as out:
             out.write(text)
         Path(out.name).replace(path)
+    from .web import build_dashboard, render_html
+    from .config import _save
+    _save(directory / "dashboard.html", render_html(build_dashboard(summaries, now.isoformat(), issues)))
     return report
 
 

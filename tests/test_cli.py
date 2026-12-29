@@ -126,3 +126,27 @@ def test_no_matches(args, monkeypatch, page, entry, capsys):
     summary = json.loads(capsys.readouterr().out)
     assert summary["offers"] == 0 and summary["alerts"] == 0
     assert "暂无可用报价" in Path(summary["report"]).read_text()
+
+
+@pytest.mark.parametrize("changes", [
+    {"redeye_start_hour": 24}, {"redeye_end_hour": -1}, {"redeye_override_ratio": 0},
+    {"redeye_override_ratio": 1.1}, {"avoid_redeye": 1}, {"preferred_layover_cities": "青岛"},
+    {"layover_play_min_hours": 25},
+])
+def test_night_validation(tmp_path, watch, changes):
+    with pytest.raises(ValueError):
+        save_watchlist(tmp_path / "test.yaml", [replace(watch, **changes)])
+
+
+def test_alert_ignores_night(args, monkeypatch, leg, page, entry, tmp_path):
+    from copy import deepcopy
+    night = deepcopy(leg)
+    night[8] = [1]
+    deliveries = []
+    monkeypatch.setattr(notifier, "notify", lambda title, body: deliveries.append(body) or True)
+    monkeypatch.setattr(gf, "fetch_flights_html", lambda q: page([entry(999, [night]), entry(1350)]))
+    assert main(args) == 0
+    assert len(deliveries) == 1 and "1350" in deliveries[0] and "999" not in deliveries[0]
+    assert (tmp_path / "reports/dashboard.html").exists()
+    monkeypatch.setattr(gf, "fetch_flights_html", lambda q: page([entry(800, [night])]))
+    assert main(args) == 0 and len(deliveries) == 1

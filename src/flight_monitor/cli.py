@@ -15,6 +15,7 @@ from .config import add_watch, load_baselines, load_watchlist
 from .evaluator import evaluate, should_notify, summarize
 from .google_flights import Fetcher, FlightError
 from .models import LABELS, WatchItem
+from .perks import load_perks
 from .storage import Storage
 
 
@@ -33,17 +34,25 @@ def parser() -> argparse.ArgumentParser:
     add = commands.add_parser("add", help="添加监控")
     history = commands.add_parser("history", help="查看历史最低报价")
     report = commands.add_parser("report", help="输出最近报告")
-    for cmd in (check, show, add):
+    serve = commands.add_parser("serve", help="启动本地监控台")
+    serve.add_argument("--host", default="127.0.0.1")
+    serve.add_argument("--port", type=int, default=8766)
+    serve.add_argument("--no-open", action="store_true")
+    for cmd in (serve, check):
+        cmd.add_argument("--perks", type=Path, default=Path("transit_perks.yaml"))
+        cmd.add_argument("--baselines", type=Path, default=Path("baselines.yaml"))
+        cmd.add_argument("--no-notify", action="store_true")
+    for cmd in (serve, check, show, add):
         cmd.add_argument("--config", type=Path, default=Path("watchlist.yaml"))
-    for cmd in (check, history):
+    for cmd in (serve, check, history):
         cmd.add_argument("--db", type=Path, default=Path("data/prices.db"))
         cmd.add_argument("--watch-id", required=cmd is history)
-    for cmd in (check, report):
+    for cmd in (serve, check, report):
         cmd.add_argument("--reports-dir", type=Path, default=Path("reports"))
-    check.add_argument("--baselines", type=Path, default=Path("baselines.yaml"))
+
     check.add_argument("--max-dates", type=_positive)
     check.add_argument("--delay", type=float, default=0.8)
-    check.add_argument("--no-notify", action="store_true")
+
     check.add_argument("--json", action="store_true")
     history.add_argument("--limit", type=_positive, default=20)
     for field in ("id", "name", "origins", "destinations"):
@@ -79,6 +88,7 @@ def _check(args: argparse.Namespace, db: Storage) -> int:
     if not math.isfinite(args.delay) or args.delay < 0:
         raise ValueError("--delay 必须为非负有限数")
     baselines = load_baselines(args.baselines)
+    rules = load_perks(args.perks)
     fetcher = Fetcher(args.delay)
     run = db.start_run()
     summaries, issues, alerts = [], [], []
@@ -95,17 +105,18 @@ def _check(args: argparse.Namespace, db: Storage) -> int:
                     failed += 1
                     continue
                 successful += 1
-                rows = evaluate(watch, snapshot, baselines, db.average_7d(watch.id, route),
-                                db.tracked_min(watch.id, route))
+                average, minimum = db.average_7d(watch.id, route), db.tracked_min(watch.id, route)
+                rows = evaluate(watch, snapshot, baselines, average, minimum, rules)
                 snapshot.offers = [row.offer for row in rows]
-                db.record(run, watch.id, snapshot)
+                db.record(run, watch.id, snapshot, average=average, minimum=minimum)
                 if not rows:
                     issues.append(f"{watch.id} {route} · 无匹配报价")
                     continue
                 count += len(rows)
                 results.extend(rows)
-                if not args.no_notify and should_notify(rows[0], db.last_alert(watch.id, route)):
-                    alerts.append((watch, rows[0]))
+                candidate = next((r for r in rows if r.tier != "WAIT"), None)
+                if not args.no_notify and candidate and should_notify(candidate, db.last_alert(watch.id, route)):
+                    alerts.append((watch, candidate))
             summaries.append(summarize(watch, results))
         report = notifier.save_report(args.reports_dir, summaries, issues)
         delivered = 0
@@ -119,7 +130,7 @@ def _check(args: argparse.Namespace, db: Storage) -> int:
                 delivered = len(alerts)
         status = "success" if not failed else "partial" if successful else "failed"
         summary = dict(run_id=run, status=status, successful_queries=successful, failed_queries=failed,
-                       offers=count, alerts=delivered, report=str(report), issues=issues)
+                       watch_ids=[w.id for w in watches], offers=count, alerts=delivered, report=str(report), issues=issues)
         db.finish_run(run, status, json.dumps(summary, ensure_ascii=False))
     except BaseException as exc:
         db.finish_run(run, "failed", type(exc).__name__)
@@ -141,7 +152,10 @@ def _check(args: argparse.Namespace, db: Storage) -> int:
 def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
     try:
-        if args.command == "list":
+        if args.command == "serve":
+            from .web import serve
+            serve(args)
+        elif args.command == "list":
             for w in load_watchlist(args.config):
                 print(w.id, "启用" if w.enabled else "停用", w.name, w.date_start, w.date_end)
         elif args.command == "add":

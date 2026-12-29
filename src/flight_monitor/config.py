@@ -80,12 +80,19 @@ def _watch(row: dict) -> WatchItem:
     if (w.target_price_cny is not None and (not _number(w.target_price_cny) or not w.target_price_cny)
             or not _number(w.ota_buffer_ratio) or w.ota_buffer_ratio < 1):
         raise ValueError(f"{w.id}: 目标价须为正，缓冲倍率须至少为 1")
+    if (type(w.avoid_redeye) is not bool
+            or any(type(h) is not int or not 0 <= h <= 23 for h in (w.redeye_start_hour, w.redeye_end_hour))
+            or not _number(w.redeye_override_ratio) or not 0 < w.redeye_override_ratio <= 1):
+        raise ValueError("红眼时段须为 0–23 点，豁免比例须大于 0 且不超过 1")
+    if (not _number(w.layover_play_min_hours) or not _number(w.layover_play_max_hours)
+            or w.layover_play_max_hours < w.layover_play_min_hours):
+        raise ValueError("中转时长范围无效")
     costs = w.airport_transfer_cost_cny
     if not isinstance(costs, dict) or (costs and not _codes(list(costs))) or not all(map(_number, costs.values())):
         raise ValueError(f"{w.id}: 接驳费配置无效")
-    for names in (w.preferred_airlines, w.excluded_airlines):
+    for names in (w.preferred_airlines, w.excluded_airlines, w.preferred_layover_cities):
         if not isinstance(names, list) or not all(isinstance(n, str) and n.strip() for n in names):
-            raise ValueError(f"{w.id}: 航司须为字符串列表")
+            raise ValueError(f"{w.id}: 航司和城市须为字符串列表")
     return w
 
 

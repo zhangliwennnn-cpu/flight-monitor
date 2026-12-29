@@ -69,3 +69,21 @@ def page():
 @pytest.fixture
 def snapshot(page, entry, route):
     return google_flights.parse_html(page([entry(1350), entry(1700)]), route)
+
+
+@pytest.fixture
+def connection(snapshot):
+    from dataclasses import replace
+    from datetime import datetime, timedelta
+    from flight_monitor.models import FlightOffer
+
+    def build(carrier="SC", hub="TAO", origin="HKG", start=22, hours=10.5, second=None, price=1300):
+        base = snapshot.offers[0].legs[0]
+        end = datetime(2027, 1, 20, start) + timedelta(hours=hours)
+        day = end.date().isoformat()
+        a = replace(base, origin_code=origin, dest_code=hub, dest_name=hub+"机场", arr_time=(start, 0),
+                    carrier_code=carrier, flight_number=carrier+"123")
+        b = replace(base, origin_code=hub, dep_time=(end.hour, end.minute), dep_date=day, arr_date=day,
+                    carrier_code=second or carrier, flight_number=(second or carrier)+"456")
+        return FlightOffer([carrier], [a, b], price, int(hours*60)+300)
+    return build

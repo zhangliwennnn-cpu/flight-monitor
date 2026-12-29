@@ -10,6 +10,13 @@ watches:
     max_stops: 1
     nonstop_only: false
     target_price_cny: 1400
+    avoid_redeye: true
+    redeye_start_hour: 0
+    redeye_end_hour: 5
+    redeye_override_ratio: 0.55
+    layover_play_min_hours: 6
+    layover_play_max_hours: 24
+    preferred_layover_cities: ["青岛", "济南", "北京", "上海", "武汉", "西安", "成都", "重庆", "厦门"]
     ota_buffer_ratio: 1.12
     airport_transfer_cost_cny: {"SZX": 0, "HKG": 120}
     preferred_airlines: []

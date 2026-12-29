@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "flight-monitor"
-version = "0.1.0"
+version = "1.1.0"
 description = "Google Flights fare tracking with local SQLite history and Chinese reports"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -18,6 +18,9 @@ flight-monitor = "flight_monitor.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+flight_monitor = ["web_assets/*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
