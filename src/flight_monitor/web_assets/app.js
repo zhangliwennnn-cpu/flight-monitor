@@ -363,9 +363,10 @@ async function save(button,get){
 $('save').onclick=()=>save($('save'),query);
 $('saveResult').onclick=()=>save($('saveResult'),()=>instant.watch);
 
+let searchJobId;
 async function searchStatus(){
  try{
-   const state=await api('search/status');
+   const state=await api('search/status'+(searchJobId?'?job_id='+encodeURIComponent(searchJobId):''));
    $('progress').hidden=!state.running;
    $('search').disabled=state.running;
    if(state.running){
@@ -388,7 +389,12 @@ function searchError(e){
 }
 $('search').onclick=async()=>{
  notice('');$('search').disabled=true;
- try{await api('search','POST',query());await searchStatus()}catch(e){searchError(e)}
+ try{
+   const res=await api('search','POST',query());
+   searchJobId=res.job_id;
+   $('welcome').hidden=true;
+   await searchStatus();
+ }catch(e){searchError(e)}
 };
 
 function selectWatch(next){
@@ -400,11 +406,14 @@ function selectWatch(next){
  [...$('tabs').children].forEach((b,i)=>b.onclick=()=>selectWatch(panels[i]));
  $('issues').textContent='';
  watch=panel?.watch;
+ const guest = live && data.mode === 'public-search';
+ $('welcome').hidden=!guest||!!panel||!!searchJobId;
+ if(!panel&&guest)return;
  if(!panel){$('tabs').textContent=live?'暂无启用航线，选好目的地后即可查价或加入长期监控。':'暂无启用航线';return}
  const temporary=panel===instant;
  $('banner').classList.toggle('instant',temporary);
- $('actions').hidden=!live||temporary;
- $('saveResult').hidden=!temporary;
+ $('actions').hidden=guest||!live||temporary;
+ $('saveResult').hidden=guest||!temporary;
  rows=panel.offers.map(r=>({...r,...panel.routes[r.route]}));
  const stamp=panel.last_check===undefined?data.last_check:panel.last_check;
  $('stamp').textContent=(live?'':'离线快照 · ')+(stamp?(temporary?'实时查询 ':'上次巡检 ')+new Date(stamp).toLocaleString('zh-CN',{hour12:false}):'尚未巡检');
@@ -520,6 +529,13 @@ async function init(){
  if(live)data=await api('dashboard');
  setup();
  selectWatch(data.watches[0]);
- if(live){$('search').disabled=true;poll(true);searchStatus()}
+ const guest = live && data.mode === 'public-search';
+ for(const id of ['check','manage','save'])$(id).hidden=guest;
+ $('guestBadge').hidden=!guest;
+ if(guest){
+   $('actions').hidden=$('saveResult').hidden=true;
+   $('limitHint').textContent='弹性多天可填结束日期 · 访客模式单次最多 8 组（15 分钟内同航线秒出缓存）';
+ }
+ if(live&&!guest){$('search').disabled=true;poll(true);searchStatus()}
 }
 init().catch(error);

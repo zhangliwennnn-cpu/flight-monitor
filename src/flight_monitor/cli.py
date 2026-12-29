@@ -38,6 +38,8 @@ def parser() -> argparse.ArgumentParser:
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8766)
     serve.add_argument("--no-open", action="store_true")
+    serve.add_argument("--public-search-only", action="store_true", help="访客仅可实时查价，默认隐藏监控清单")
+    serve.add_argument("--share-watchlist", action="store_true", help="在访客模式公开只读监控标签（含日期和配置）")
     for cmd in (serve, check):
         cmd.add_argument("--perks", type=Path, default=Path("transit_perks.yaml"))
         cmd.add_argument("--baselines", type=Path, default=Path("baselines.yaml"))

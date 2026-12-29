@@ -176,3 +176,7 @@ nav button.active{background:var(--blue);color:var(--paper)}
  .tags input[type=text]{font-size:14px}
  #banner button{font-size:12px}
 }
+
+#guestBadge,#welcome{background:var(--soft);color:var(--blue)}
+#guestBadge{border-radius:999px;padding:5px 12px;font-size:13px}
+#welcome{border-radius:14px;padding:18px;text-align:center}

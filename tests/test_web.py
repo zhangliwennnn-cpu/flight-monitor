@@ -1,9 +1,11 @@
 import json
+import re
 import threading
 import time
 import urllib.error
 import urllib.request
 from argparse import Namespace
+from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
 
@@ -15,9 +17,9 @@ from flight_monitor.storage import Storage
 from flight_monitor.web import build_dashboard, make_server, render_html
 
 
-def _request(url: str, method: str = "GET", body: dict | None = None, origin: str | None = None):
+def _request(url: str, method: str = "GET", body: dict | None = None, origin: str | None = None, headers=None):
     data = json.dumps(body).encode("utf-8") if body is not None else None
-    headers = {}
+    headers = dict(headers or {})
     if data is not None:
         headers["Content-Type"] = "application/json"
     if origin is not None:
@@ -110,20 +112,23 @@ def test_http_server_endpoints(tmp_path: Path, watch, snapshot, bands):
         server.server_close()
 
 
-@pytest.fixture
-def local_api(tmp_path, watch, bands):
+@contextmanager
+def _server(tmp_path, watch, bands, public=False, share=False):
     args = Namespace(host="127.0.0.1", port=0, config=tmp_path / "watchlist.yaml",
                      baselines=tmp_path / "baselines.yaml", db=tmp_path / "data/prices.db",
                      perks=Path(__file__).resolve().parents[1] / "transit_perks.yaml",
                      reports_dir=tmp_path / "reports", no_notify=True, watch_id=None)
+    if public:
+        args.public_search_only = True
+        args.share_watchlist = share
     save_watchlist(args.config, [watch, replace(watch, id="second")])
     save_baselines(args.baselines, bands)
     with make_server(args) as server:
         thread = threading.Thread(target=server.serve_forever, args=(0.02,), daemon=True)
         thread.start()
 
-        def api(path, method="GET", body=None, origin=None):
-            code, text = _request(f"http://127.0.0.1:{server.server_port}/api/{path}", method, body, origin)
+        def api(path, method="GET", body=None, origin=None, headers=None):
+            code, text = _request(f"http://127.0.0.1:{server.server_port}/api/{path}", method, body, origin, headers)
             return code, json.loads(text)
 
         try:
@@ -131,6 +136,34 @@ def local_api(tmp_path, watch, bands):
         finally:
             server.shutdown()
             thread.join()
+
+
+@pytest.fixture
+def local_api(tmp_path, watch, bands):
+    with _server(tmp_path, watch, bands) as server:
+        yield server
+
+
+@pytest.fixture
+def guest_api(tmp_path, watch, bands, monkeypatch, snapshot):
+    calls = []
+
+    def fetch(self, route, item):
+        calls.append(route)
+        return replace(snapshot, route=route)
+
+    monkeypatch.setattr("flight_monitor.web.Fetcher.fetch", fetch)
+    with _server(tmp_path, watch, bands, public=True) as (args, api):
+        yield args, api, calls
+
+
+def _submit(api, body, total=1, **kwargs):
+    code, response = api("search", "POST", body, **kwargs)
+    assert code == 202
+    job_id = response.pop("job_id")
+    assert re.fullmatch("[0-9a-f]{32}", job_id)
+    assert response == {"running": True, "total": total}
+    return "search/status?job_id=" + job_id
 
 
 def _finished(api, path):
@@ -184,7 +217,7 @@ def test_instant_search(local_api, monkeypatch, snapshot, connection):
 
     monkeypatch.setattr("flight_monitor.web.Fetcher", FakeFetcher)
     try:
-        assert api("search", "POST", SEARCH) == (202, {"running": True, "total": 4})
+        path = _submit(api, SEARCH, total=4)
         assert started.wait(3)
         state = api("search/status")[1]
         assert state["running"] and state["completed"] == 1 and state["total"] == 4
@@ -193,6 +226,7 @@ def test_instant_search(local_api, monkeypatch, snapshot, connection):
     finally:
         release.set()
     state = _finished(api, "search/status")
+    assert api(path)[1] == state
     result = state["result"]
     assert state["completed"] == 4 and result["last_check"]
     assert result["issues"] == state["issues"] and len(state["issues"]) == 1
@@ -253,9 +287,167 @@ def test_one_way_search_without_storage(local_api, monkeypatch, snapshot):
     monkeypatch.setattr("flight_monitor.web.Fetcher.fetch",
                         lambda self, route, item: replace(snapshot, route=route))
     body = dict(origins=["HKG"], destinations=["SIN"], date_start="2027-01-20", trip_type="one-way")
-    assert api("search", "POST", body) == (202, {"running": True, "total": 1})
+    _submit(api, body, total=1)
     result = _finished(api, "search/status")["result"]
     assert result["watch"]["airport_transfer_cost_cny"] == {}
     assert result["routes"][0]["return_date"] is None
     assert result["watch"]["name"] == "香港 → 新加坡 (01/20)"
     assert not args.db.exists() and not args.config.exists()
+
+
+SINGLE = dict(SEARCH, origins=["HKG"], destinations=["SIN"])
+TUNNEL = "friend-demo.trycloudflare.com"
+
+
+def test_serve_flags():
+    from flight_monitor.cli import parser
+    defaults = parser().parse_args(["serve"])
+    assert not defaults.public_search_only and not defaults.share_watchlist
+    args = parser().parse_args(["serve", "--public-search-only", "--share-watchlist"])
+    assert args.public_search_only and args.share_watchlist
+
+
+def test_guest_private_dashboard(guest_api):
+    args, api, _ = guest_api
+    args.config.unlink()
+    code, data = api("dashboard")
+    assert code == 200
+    assert (data["mode"], data["max_search_queries"]) == ("public-search", 8)
+    assert (data["watches"], data["last_check"], data["issues"]) == ([], "", [])
+    assert not args.db.exists()
+
+
+@pytest.mark.parametrize("share", [False, True])
+def test_guest_lockdown(tmp_path, watch, bands, share):
+    with _server(tmp_path, watch, bands, public=True, share=share) as (args, api):
+        before = args.config.read_bytes()
+        data = api("dashboard")[1]
+        assert data["mode"] == "public-search"
+        assert [p["watch"]["id"] for p in data["watches"]] == ([watch.id, "second"] if share else [])
+        for method, path in [("GET", "watches"), ("POST", "watches"), ("PUT", "watches/second"),
+                             ("DELETE", "watches/second"), ("POST", "check")]:
+            assert api(path, method) == (403, {"error": "访客模式下已禁用航线管理"})
+        assert args.config.read_bytes() == before
+
+
+def test_guest_tunnel_and_limits(guest_api):
+    _, api, calls = guest_api
+    headers = {"Host": TUNNEL}
+    assert api("search", "POST", SINGLE, "https://evil.example", headers) == (403, {"error": "仅允许同源请求"})
+    assert api("dashboard", headers={"Host": ""})[0] == 403
+    assert api("dashboard", headers={"Host": "example.com/path"})[0] == 403
+    assert api("search", "POST", dict(SEARCH, date_end="2027-01-22")) == (
+        400, {"error": "访客模式单次最多查询 8 组（当前 12 组），请缩短日期范围（如选 1–3 天）"})
+    path = _submit(api, dict(SEARCH, date_end="2027-01-21"), total=8,
+                   headers=headers, origin="https://" + TUNNEL)
+    assert _finished(api, path)["completed"] == len(calls) == 8
+    for scheme in ("HTTP", "HTTPS"):
+        _finished(api, _submit(api, SINGLE, headers=headers, origin=scheme + "://" + TUNNEL.upper()))
+
+
+def test_admin_mode(local_api):
+    _, api = local_api
+    data = api("dashboard")[1]
+    assert (data["mode"], data["max_search_queries"]) == ("admin", 12)
+    assert api("dashboard", headers={"Host": TUNNEL})[0] == 403
+
+
+def test_guest_jobs_and_cache(guest_api, monkeypatch):
+    _, api, calls = guest_api
+    now = 0
+    monkeypatch.setattr("flight_monitor.web.monotonic", lambda: now)
+    first = _submit(api, SINGLE)
+    original = _finished(api, first)
+    assert original["result"]["offers"] and len(calls) == 1
+    now = 899
+    second = _submit(api, dict(SINGLE, airport_transfer_cost_cny={"HKG": 200}))
+    changed = _finished(api, second)
+    assert first != second and len(calls) == 1
+    assert changed["result"]["offers"][0]["total"] == original["result"]["offers"][0]["total"] + 200
+    assert api(first)[1] == original
+    assert api("search/status") == (200, dict(running=False, completed=0, total=0, current="",
+                                               error=None, issues=[], result=None))
+    for key in ("unknown", ""):
+        assert api("search/status?job_id=" + key) == (404, {"error": "未找到查询任务"})
+    now = 900
+    _finished(api, _submit(api, SINGLE))
+    assert len(calls) == 2
+    for change in [dict(cabin="first"), dict(max_stops=2), dict(nonstop_only=True), dict(stay_days=[6])]:
+        _finished(api, _submit(api, dict(SINGLE, **change)))
+    assert len(calls) == 6
+
+
+def test_guest_concurrency(guest_api, monkeypatch, snapshot):
+    _, api, _ = guest_api
+    release = threading.Event()
+    calls = []
+
+    def fetch(self, route, item):
+        calls.append(route)
+        assert release.wait(5)
+        return replace(snapshot, route=route)
+
+    monkeypatch.setattr("flight_monitor.web.Fetcher.fetch", fetch)
+    try:
+        paths = [_submit(api, SINGLE) for _ in range(2)]
+        assert all(api(path)[1]["running"] for path in paths)
+        assert not api("search/status")[1]["running"]
+        assert api("search", "POST", SINGLE) == (429, {"error": "当前查票人数较多，请几秒后再试"})
+    finally:
+        release.set()
+    for path in paths:
+        assert _finished(api, path)["result"]["offers"]
+    assert len(calls) == 1
+
+
+def test_guest_rate_limit_and_job_eviction(guest_api, monkeypatch):
+    _, api, _ = guest_api
+    now = 0
+    monkeypatch.setattr("flight_monitor.web.monotonic", lambda: now)
+    paths = []
+    for ip in range(1, 4):
+        for n in range(10):
+            headers = {"CF-Connecting-IP": f"192.0.2.{ip}", "X-Forwarded-For": f"192.0.2.{n + 10}"}
+            paths.append(_submit(api, SINGLE, headers=headers))
+            _finished(api, paths[-1])
+        assert api("search", "POST", SINGLE, headers=headers) == (429, {"error": "查询过于频繁，请稍后再试"})
+    now = 599
+    forwarded = {"X-Forwarded-For": "192.0.2.1, 192.0.2.10"}
+    assert api("search", "POST", SINGLE, headers=forwarded)[0] == 429
+    now = 600
+    for _ in range(3):
+        _finished(api, _submit(api, SINGLE, headers=forwarded))
+    assert api(paths[0])[0] == 404 and api(paths[1])[0] == 200
+
+
+def test_guest_fetch_failure_is_private_and_retriable(guest_api, monkeypatch, snapshot):
+    _, api, _ = guest_api
+    calls = []
+
+    def fetch(self, route, item):
+        calls.append(route)
+        if len(calls) == 1:
+            raise OSError("/private/example")
+        return replace(snapshot, route=route)
+
+    monkeypatch.setattr("flight_monitor.web.Fetcher.fetch", fetch)
+    state = _finished(api, _submit(api, SINGLE))
+    assert state["issues"] and "/private/example" not in str(state)
+    assert _finished(api, _submit(api, SINGLE))["result"]["offers"]
+    assert len(calls) == 2
+
+
+def test_route_cache_capacity(watch, snapshot):
+    from unittest.mock import Mock
+    from flight_monitor.web import _RouteCache
+
+    cache = _RouteCache()
+    fetcher = Mock()
+    fetcher.fetch.return_value = snapshot
+    routes = [replace(snapshot.route, depart_date=f"2027-{i // 28 + 1:02}-{i % 28 + 1:02}") for i in range(201)]
+    for route in routes:
+        cache.fetch(fetcher, route, watch)
+    cache.fetch(fetcher, routes[1], watch)
+    assert fetcher.fetch.call_count == 201
+    cache.fetch(fetcher, routes[0], watch)
+    assert fetcher.fetch.call_count == 202
