@@ -12,7 +12,7 @@ from .models import Band, WatchItem
 
 SEASONS = {"spring_festival", "peak_winter", "summer", "holiday", "off_season"}
 REGIONS = {
-    "east_asia": "TYO HND NRT KIX OSA NGO FUK CTS ICN GMP SEL PUS TPE TSA KHH".split(),
+    "east_asia": "TYO HND NRT KIX OSA NGO FUK CTS OKA CJU ICN GMP SEL PUS TPE TSA KHH".split(),
     "southeast_asia": "SIN BKK DMK KUL PEN HKT CNX SGN HAN DAD DPS CGK MNL CEB".split(),
     "europe_oceania": "LHR LON LGW CDG PAR FRA AMS FCO MAD MUC ZRH SYD MEL BNE AKL PER".split(),
 }
@@ -125,6 +125,22 @@ def save_watchlist(path: Path, watches: list[WatchItem]) -> None:
     rows = [asdict(w) for w in watches]
     _validate(rows)
     _save(path, _dump({"watches": rows}))
+
+
+def delete_watch(path: Path, watch_id: str) -> bool:
+    if not path.exists():
+        return False
+    doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+    rows = doc.get("watches") if isinstance(doc, dict) else doc
+    watches = _validate(rows)
+    for index, watch in enumerate(watches):
+        if watch.id == watch_id:
+            del rows[index]
+            break
+    else:
+        return False
+    _save(path, _dump(doc))
+    return True
 
 
 def add_watch(path: Path, item: WatchItem) -> None:

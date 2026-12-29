@@ -1,22 +1,25 @@
 """One presentation model for the offline export and local HTTP server."""
 import json
+import re
 import sqlite3
 import threading
 import webbrowser
 from argparse import Namespace
 from contextlib import closing
 from dataclasses import asdict
-from datetime import date
+from datetime import date, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 import yaml
 
-from .config import _watch, add_watch, load_baselines, load_watchlist, save_watchlist
+from .airports import AIRPORT_CATALOG, CITIES, city_label
+from .config import _watch, add_watch, delete_watch, load_baselines, load_watchlist, save_watchlist
 from .deeplinks import links
 from .evaluator import evaluate, summarize
-from .models import WatchSummary
+from .google_flights import Fetcher
+from .models import WatchItem, WatchSummary
 from .perks import load_perks
 from .storage import Storage
 
@@ -53,7 +56,7 @@ def _panel(summary: WatchSummary) -> dict:
 
 
 def build_dashboard(summaries: list[WatchSummary], stamp=None, issues=None) -> dict:
-    return dict(last_check=stamp, issues=issues or [], watches=[_panel(s) for s in summaries])
+    return dict(airports=AIRPORT_CATALOG, last_check=stamp, issues=issues or [], watches=[_panel(s) for s in summaries])
 
 
 def _json(obj):
@@ -94,26 +97,86 @@ def dashboard(args) -> dict:
             if run:
                 for snap, avg, low in db.snapshots(run["id"], w.id):
                     r = snap.route
+                    departure = date.fromisoformat(r.depart_date)
+                    stay = (date.fromisoformat(r.return_date) - departure).days if r.return_date else None
                     if (r.origin in w.origins and r.destination in w.destinations
-                            and w.date_start.isoformat() <= r.depart_date <= w.date_end.isoformat()
-                            and bool(r.return_date) == (w.trip_type == "round-trip")):
+                            and w.date_start <= departure <= w.date_end and stay in (w.stay_days or [None])):
                         results.extend(evaluate(w, snap, bands, avg, low, rules))
             panel = _panel(summarize(w, results))
             panel.update(last_check=run["finished_at"] if run else None,
                          issues=[s for s in issues if s.startswith(w.id + " ")])
             panels.append(panel)
-    return dict(watches=panels, last_check=max((p["last_check"] or "" for p in panels), default=""), issues=[])
+    return dict(airports=AIRPORT_CATALOG, watches=panels, last_check=max((p["last_check"] or "" for p in panels), default=""), issues=[])
+
+
+def _instant(raw: dict) -> WatchItem:
+    for key in ("origins", "destinations"):
+        if not isinstance(raw.get(key), list) or not 1 <= len(raw[key]) <= 3:
+            raise ValueError("出发地和目的地各选 1–3 个机场")
+    for key in ("date_start", "date_end"):
+        if key in raw and (not isinstance(raw[key], str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", raw[key])):
+            raise ValueError("日期格式应为 YYYY-MM-DD")
+    if raw.get("trip_type") not in ("one-way", "round-trip"):
+        raise ValueError("请选择单程或往返")
+    item = _watch({**raw, "id": "__instant__", "name": "实时搜索"})
+    hubs = {"SZX", "HKG"}
+    if "airport_transfer_cost_cny" not in raw and hubs <= set(item.origins + item.destinations):
+        item.airport_transfer_cost_cny = {"SZX": 0, "HKG": 120}
+
+    def cities(codes):
+        return "深港" if set(codes) == hubs else "/".join(CITIES.get(c, c) for c in codes)
+
+    arrow = "⇄" if item.stay_days else "→"
+    dates = item.date_start.strftime("%m/%d")
+    if item.date_end != item.date_start:
+        dates += item.date_end.strftime("–%m/%d")
+    item.name = f"{cities(item.origins)} {arrow} {cities(item.destinations)} ({dates})"
+    days = (item.date_end - item.date_start).days + 1
+    count = days * len(item.origins) * len(item.destinations) * (len(item.stay_days) or 1)
+    if count > 12:
+        raise ValueError(f"即时查价单次最多查询 12 组（当前 {count} 组），请缩短日期范围（如选 1–4 天）或先加入长期监控")
+    return item
 
 
 def make_server(args) -> ThreadingHTTPServer:
     lock = threading.Lock()
     status = {"running": False, "error": None}
 
-    def check():
+    search_lock = threading.Lock()
+    search_state = dict(running=False, completed=0, total=0, current="", error=None, issues=[], result=None)
+
+    def search(item, routes):
+        results, issues = [], []
+        result = error = None
+        try:
+            bands, rules = load_baselines(args.baselines), load_perks(args.perks)
+            fetcher = Fetcher(delay=0.4)
+            for n, route in enumerate(routes, 1):
+                current = f"{city_label(route.origin)} → {city_label(route.destination)} {route.depart_date}"
+                if route.return_date:
+                    current += " / " + route.return_date
+                with search_lock:
+                    search_state.update(current=current)
+                try:
+                    snapshot = fetcher.fetch(route, item)
+                    results.extend(evaluate(item, snapshot, bands, rules=rules))
+                except Exception as exc:
+                    issues.append(f"{current} · {exc}")
+                with search_lock:
+                    search_state.update(completed=n, issues=issues.copy())
+            result = _panel(summarize(item, results))
+            result.update(last_check=datetime.now().astimezone().isoformat(), issues=issues)
+        except Exception as exc:
+            error = str(exc)
+        finally:
+            with search_lock:
+                search_state.update(running=False, current="", error=error, result=result)
+
+    def check(watch_id):
         from .cli import _check
         error = None
         try:
-            options = Namespace(**vars(args), delay=0.8, max_dates=None, json=False)
+            options = Namespace(**dict(vars(args), watch_id=watch_id, delay=0.8, max_dates=None, json=False))
             with closing(Storage(args.db)) as db:
                 if _check(options, db):
                     error = "巡检失败，请查看查询记录"
@@ -144,6 +207,12 @@ def make_server(args) -> ThreadingHTTPServer:
             if method == "GET":
                 if path == "/":
                     return self.reply(200, render_html(), True)
+                if path == "/api/airports":
+                    return self.reply(200, AIRPORT_CATALOG)
+                if path == "/api/search/status":
+                    with search_lock:
+                        state = search_state.copy()
+                    return self.reply(200, state)
                 if path == "/api/dashboard":
                     return self.reply(200, dashboard(args))
                 if path == "/api/watches":
@@ -154,19 +223,39 @@ def make_server(args) -> ThreadingHTTPServer:
             else:
                 if self.headers.get("Origin", "http://" + host) != "http://" + host:
                     return self.reply(403, {"error": "仅允许同源请求"})
-                with lock:
-                    if status["running"]:
-                        return self.reply(409, {"error": "巡检中，请稍后再试"})
-                    if path == "/api/check" and method == "POST":
-                        status.update(running=True, error=None)
-                        threading.Thread(target=check, daemon=True).start()
-                        return self.reply(202, {"running": True})
-                    size = int(self.headers.get("Content-Length", "0"))
+                size = int(self.headers.get("Content-Length", "0"))
+                raw = {}
+                if method != "DELETE" and (size or path != "/api/check"):
                     if not 0 < size <= 65536 or self.headers.get_content_type() != "application/json":
                         raise ValueError("请提交 JSON 对象（最多 64 KB）")
                     raw = json.loads(self.rfile.read(size))
                     if not isinstance(raw, dict):
                         raise ValueError("请求格式无效")
+                if path == "/api/search" and method == "POST":
+                    item = _instant(raw)
+                    routes = list(item.routes())
+                    with search_lock:
+                        if search_state["running"]:
+                            return self.reply(409, {"error": "即时查询中，请稍后再试"})
+                        search_state.update(running=True, completed=0, total=len(routes), current="",
+                                            error=None, issues=[], result=None)
+                        threading.Thread(target=search, args=(item, routes), daemon=True).start()
+                    return self.reply(202, {"running": True, "total": len(routes)})
+                with lock:
+                    if status["running"]:
+                        return self.reply(409, {"error": "巡检中，请稍后再试"})
+                    if path == "/api/check" and method == "POST":
+                        watch_id = raw.get("watch_id", getattr(args, "watch_id", None))
+                        if watch_id is not None and not any(
+                                w.enabled and w.id == watch_id for w in load_watchlist(args.config)):
+                            return self.reply(404, {"error": "未找到已启用航线"})
+                        status.update(running=True, error=None, watch_id=watch_id)
+                        threading.Thread(target=check, args=(watch_id,), daemon=True).start()
+                        return self.reply(202, {"running": True})
+                    if path.startswith("/api/watches/") and method == "DELETE":
+                        key = unquote(path.removeprefix("/api/watches/"))
+                        if delete_watch(args.config, key):
+                            return self.reply(200, {"deleted": key})
                     if path == "/api/watches" and method == "POST":
                         w = _watch(raw)
                         add_watch(args.config, w)
@@ -189,7 +278,7 @@ def make_server(args) -> ThreadingHTTPServer:
             except (ValueError, yaml.YAMLError, OSError, sqlite3.Error) as exc:
                 self.reply(400, {"error": str(exc)})
 
-        do_PUT = do_POST = do_GET
+        do_DELETE = do_PUT = do_POST = do_GET
 
     return ThreadingHTTPServer((args.host, args.port), Handler)
 

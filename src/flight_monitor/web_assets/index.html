@@ -1,15 +1,47 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>✈️ 机票价格监控台</title><style>/*STYLE*/</style></head>
+<title>✈ 机票雷达 · 机票价格监控台</title><style>/*STYLE*/</style></head>
 <body>
 <header><div class="wrap flex">
-<h1><span class="logo" aria-label="✈️">✈</span>机票价格监控台</h1>
-<small id="stamp"></small><button id="theme" title="切换明暗主题">☾</button>
-<button id="manage">航线配置</button><button id="check" class="primary">🔄 立即巡检</button>
+<div class="brand flex"><span class="logo">✈</span><div><h1>机票雷达</h1><small>实时查价 · 深港联比 · 中转顺玩与免费食宿</small></div></div>
+<button id="theme" title="切换明暗主题">☾</button>
+<button id="check">🔄 全部巡检</button><button id="manage">⚙️ 航线管理</button>
 </div></header>
 <main class="wrap">
-<nav id="tabs" class="flex"></nav><div id="notice" role="status"></div>
+<article class="search">
+<div class="flex"><h2>想去哪玩？直接搜机票</h2>
+<div class="switch"><button id="one" class="active">单程</button><button id="round">往返</button></div></div>
+<p id="offline" hidden>当前为离线静态快照 · 本地运行 ./run_web.sh 可随时搜索日本、新加坡等任意航线</p>
+<div class="journey">
+<div><div id="presets" class="flex"><b>出发地</b>
+<button class="active">深港联查 SZX+HKG</button><button>深圳 SZX</button><button>香港 HKG</button><button>哈尔滨 HRB</button></div>
+<div id="from"></div></div>
+<button id="swap" title="交换出发地和目的地">⇄</button>
+<div><div class="flex"><b>目的地</b><small>可多选，最多 3 个机场</small></div><div id="to"></div></div>
+</div>
+<div class="flex" id="popular"><small>热门灵感</small></div>
+<div class="dates">
+<label>出发开始日期<input type="date" id="start" required></label>
+<label>出发结束日期 <small>可选</small><input type="date" id="end"></label>
+<div id="stayBox" hidden><label for="stay">停留天数</label><div class="flex">
+<input type="number" min="1" id="stay" value="5" required><button>3天</button><button>5天</button><button>7天</button></div></div>
+<label>心理目标价 ¥ <small>可选</small><input type="number" min="0.01" step="any" id="budget" placeholder="如 2500"></label>
+</div>
+<small>弹性多天可填结束日期，最多查约 4–6 天 · 单次最多 12 组</small>
+<div class="flex ctas">
+<label><input type="checkbox" checked id="avoid"> 避开凌晨红眼 (00–05点)</label>
+<label><input type="checkbox" id="direct"> 仅看直飞</label>
+<button id="save" disabled>⭐ 加入长期监控</button><button id="search" class="primary" disabled>🔍 立即查价</button>
+</div>
+<div id="progress" role="status" hidden><p></p><progress></progress></div>
+<div id="notice" role="status"></div>
+</article>
+<nav id="tabs" class="flex"></nav>
+<div class="flex" id="banner" hidden><div><b id="summary"></b><small id="stamp"></small></div>
+<button id="saveResult" hidden>⭐ 把这次搜索加入长期监控</button>
+<div class="flex" id="actions"><button id="single">🔄 刷新此航线</button><button id="configure">⚙️ 编辑</button><button id="remove">🗑️ 删除</button></div></div>
+<div id="checkStatus" role="status"></div>
 <div id="issues"></div>
 <div id="content">
 <section id="heroes"></section>
@@ -22,7 +54,7 @@
 <div class="flex heading"><h2>航班明细 <small id="count"></small></h2><button id="day" hidden></button><div class="switch"><button class="active" id="cards">卡片视图</button><button id="compact">紧凑表格视图</button></div></div>
 <article id="toolbar">
 <div class="flex" id="filters">
-<button class="active">隐藏红眼</button><button>仅看直飞</button><button>仅看中转顺玩 🏙️</button><button>仅看含免费食宿 🏨</button><button>仅看推荐买点 🔥👀</button>
+<button class="active">隐藏红眼</button><button>仅看直飞</button><button>仅看中转顺玩 🏙️</button><button>仅看含免费食宿/权益 🏨</button><button>仅看推荐买点 🔥👀</button>
 </div>
 <div class="flex">
 <select id="origin" aria-label="出发机场"></select><select id="airline" aria-label="航司筛选"></select>
@@ -33,7 +65,7 @@
 <footer>人民币含税报价 · 往返显示总价，时刻与中转按去程展示 · 权益须核实票本、舱位与名额 · 去哪儿仅支持 App 查价</footer>
 </div>
 </main>
-<dialog><div class="flex"><h2>航线配置管理</h2><button id="close" aria-label="关闭">✕</button></div>
+<dialog><div class="flex"><h2>⚙️ 编辑航线</h2><button id="close" aria-label="关闭">✕</button></div>
 <select id="edit" aria-label="编辑航线"></select>
 <form id="form"></form><p id="feedback" role="status"></p></dialog>
 <aside id="tip" hidden></aside>

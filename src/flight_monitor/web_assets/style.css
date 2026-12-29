@@ -104,3 +104,75 @@ form button,form small{grid-column:1/-1}
  button,select{padding:6px 9px}
  nav small{margin-left:0}.heading h2{width:100%}
 }
+
+[hidden]{display:none!important}
+body{background:linear-gradient(165deg,var(--soft),transparent 650px);min-height:100vh}
+.brand,.ctas label:last-of-type,#banner>div:first-child{margin-right:auto}
+.brand h1{line-height:1.25}
+.logo{width:44px;height:44px;font-size:26px;background:linear-gradient(135deg,#2051cd,#238cd5)}
+button{transition:background .16s,border-color .16s}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.search{margin-top:24px;padding:clamp(16px,2.3vw,32px);box-shadow:0 12px 36px #133b8810;border-radius:22px}
+.search h2{font-size:clamp(20px,2vw,26px)}
+.search .switch{background:var(--bg);border-radius:12px;padding:4px}
+.search .switch button{border-radius:9px;border:none;background:none;padding:6px 22px;color:var(--sub)}
+.search .switch button.active{background:var(--paper);color:var(--blue);box-shadow:0 2px 6px #14244018;font-weight:bold}
+.journey,.dates{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:end;gap:14px;margin:20px 0 12px}
+.journey>div>.flex{gap:5px;min-height:30px;margin-bottom:6px}
+#presets button,#popular button,#stayBox button,nav button{border-radius:30px;font-size:13px;padding:5px 11px}
+#presets button,#stayBox button{padding:3px 7px;font-size:12px}
+#swap{border-radius:50%;font-size:23px;color:var(--blue);height:42px;width:42px;padding:0;margin-bottom:6px}
+.picker{position:relative;min-width:0}
+.tags,.dates input{border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:8px 12px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;min-height:54px}
+.tags:focus-within{background:var(--paper);border-color:var(--blue);box-shadow:0 0 0 3px var(--soft)}
+.tags button{color:var(--blue);background:var(--soft);font-weight:600;padding:5px 9px}
+.tags input[type=text]{flex:1 0 105px;width:0;margin:0;padding:4px;border:none;background:none;font-size:15px;outline:none}
+.choices{position:absolute;z-index:4;top:calc(100% + 6px);width:100%;max-height:290px;overflow:auto;padding:6px;background:var(--paper);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 35px #16265225}
+.choices button{width:100%;display:flex;align-items:center;gap:10px;text-align:left;border:none;padding:10px;font-size:15px}
+.choices small{margin-left:auto}
+#popular{gap:7px;padding-bottom:19px;border-bottom:1px solid var(--line)}
+.dates{grid-template-columns:repeat(auto-fit,minmax(210px,1fr));align-items:start;margin:16px 0 5px;font-weight:550}
+.dates input{display:block;width:100%;font-size:16px;min-height:44px;margin-top:6px;font-weight:450}
+#stayBox .flex{flex-wrap:nowrap;gap:4px}
+#stay{flex:1;min-width:52px}
+#stayBox button{margin-top:6px;white-space:nowrap}
+.ctas{margin-top:18px;gap:18px}
+input[type=checkbox]{accent-color:var(--blue);vertical-align:middle;width:16px;height:16px;margin:0}
+.ctas button{font-size:16px;font-weight:600;padding:12px 22px;border-radius:12px}
+#search{background:linear-gradient(110deg,#204cd0,#167dcf);min-width:190px;box-shadow:0 5px 14px #2163dc26}
+#search:hover{filter:brightness(1.1)}
+#save,#saveResult{color:var(--blue);border-color:var(--blue)}
+#offline,#progress,#notice:not(:empty),#checkStatus:not(:empty){margin:14px 0 0;padding:10px 14px;background:var(--soft);color:var(--blue);border-radius:10px}
+progress{width:100%;accent-color:var(--blue);height:10px}
+nav button{font-size:14px;padding:8px 14px;border:1px solid var(--line);background:var(--paper)}
+nav button.active{background:var(--blue);color:var(--paper)}
+#banner,#checkStatus:not(:empty){margin-bottom:15px}
+#banner.instant{padding:14px;background:var(--soft);border-radius:12px}
+#stamp{display:block}
+#remove{color:#cd4853}
+#form details,#form .picker,#form .wide{grid-column:1/-1}
+.rules{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}
+#form .tags{margin-top:6px}
+@media(max-width:960px){
+ .journey{grid-template-columns:1fr;gap:4px}
+ #swap{margin:0 0 -35px auto;z-index:1;height:34px;width:34px;line-height:1}
+ .dates{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .ctas{gap:10px}
+ .ctas label:last-of-type{margin-right:0}
+ #save{margin-left:auto}
+}
+@media(max-width:640px){
+ .brand{width:100%}
+ .search{margin-top:14px}
+ .search .switch button{padding:6px 10px}
+ .ctas button,#search{flex:1 1 135px;min-width:0;font-size:14px;padding:12px 3px}
+ .ctas label,.dates{font-size:13px}
+ .dates{gap:10px}
+ .dates input{font-size:14px;padding:8px 4px}
+ #stayBox{grid-column:1/-1;grid-row:3}
+ #popular{flex-wrap:nowrap;overflow:auto}
+ #popular>*{flex-shrink:0}
+ #popular small{display:none}
+ .tags input[type=text]{font-size:14px}
+ #banner button{font-size:12px}
+}
