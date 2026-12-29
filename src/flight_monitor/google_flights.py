@@ -108,11 +108,7 @@ def _insights(raw: Any, lowest: float | None) -> PriceInsights:
     return result
 
 
-def parse_html(html: str, route: Route) -> RouteSnapshot:
-    script = LexborHTMLParser(html).css_first(r"script.ds\:1")
-    if script is None:
-        raise FlightError("缺少 ds:1 脚本")
-    text = script.text()
+def _extract_ds_data(text: str) -> Any:
     if re.search(r"\berrorHasStatus['\"]?\s*:\s*true", text):
         raise FlightError("Google Flights 返回错误状态")
     match = re.search(r"\bdata\s*:", text)
@@ -120,11 +116,51 @@ def parse_html(html: str, route: Route) -> RouteSnapshot:
     if not match or end <= match.end():
         raise FlightError("ds:1 数据边界缺失")
     try:
-        data = json.loads(text[match.end():end].strip().removesuffix(","))
+        return json.loads(text[match.end():end].strip().removesuffix(","))
     except ValueError as exc:
         raise FlightError("ds:1 JSON 无法解析") from exc
-    if not isinstance(data, list) or len(data) < 3:
-        raise FlightError("ds:1 数据结构异常")
+
+
+def parse_html(html: str, route: Route) -> RouteSnapshot:
+    tree = LexborHTMLParser(html)
+    script = tree.css_first(r"script.ds\:1")
+    data = None
+    first_err: FlightError | None = None
+    if script is not None:
+        try:
+            cand = _extract_ds_data(script.text())
+            if isinstance(cand, list) and len(cand) >= 3:
+                data = cand
+        except FlightError as exc:
+            first_err = exc
+    if data is None:
+        # Fallback: scan other ds:* scripts in case Google shifted the script index.
+        ds_summary = []
+        for s in tree.css("script"):
+            cls = s.attributes.get("class", "")
+            if not cls.startswith("ds:"):
+                continue
+            ds_summary.append(f"{cls}:{len(s.text())}")
+            if cls == "ds:1":
+                continue
+            try:
+                cand = _extract_ds_data(s.text())
+            except FlightError:
+                continue
+            if isinstance(cand, list) and len(cand) >= 6 and (
+                isinstance(_at(cand, 2, 0), list) or isinstance(_at(cand, 3, 0), list)
+            ):
+                data = cand
+                break
+        if data is None:
+            if first_err is not None:
+                raise first_err
+            title_el = tree.css_first("title")
+            title = (title_el.text().strip() if title_el else "")[:60]
+            detail = f" (title={title!r}, ds={','.join(ds_summary[:6])})" if (title or ds_summary) else ""
+            if script is None:
+                raise FlightError("缺少 ds:1 脚本" + detail)
+            raise FlightError("ds:1 数据结构异常" + detail)
     unique = {}
     for index in (2, 3):
         entries = _at(data, index, 0)
